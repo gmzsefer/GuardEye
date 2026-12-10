@@ -1,0 +1,7 @@
+config,precision,recall,f1
+Tüm modüller (baseline),0.643,0.6,0.621
+Pose kapalı,0.6,0.2,0.3
+Action kapalı,0.333,0.067,0.111
+Proximity kapalı,0.778,0.467,0.583
+Emotion kapalı,0.692,0.6,0.643
+Sadece action,1.0,0.067,0.125

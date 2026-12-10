@@ -1,0 +1,15 @@
+venv/
+venv311/
+__pycache__/
+*.pyc
+.DS_Store
+.vscode/
+.claude/
+data/videos/
+data/raw/
+data/weapon_frames/
+data/weapon_training/
+data/weapon_yolo_ft/
+data/fer2013/
+yolov8n.pt
+yolov8s.pt

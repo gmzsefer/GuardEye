@@ -1,0 +1,5 @@
+class,precision,recall,f1_score,support
+normal,0.654,0.436,0.523,156
+aggressive,0.629,0.795,0.703,156
+suspicious,0.868,0.929,0.898,156
+weighted_avg,0.717,0.72,0.708,468
