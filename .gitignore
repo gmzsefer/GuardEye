@@ -13,3 +13,5 @@ data/weapon_yolo_ft/
 data/fer2013/
 yolov8n.pt
 yolov8s.pt
+data/videos
+data/action_features.npz

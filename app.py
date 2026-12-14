@@ -110,13 +110,15 @@ with st.sidebar:
 if not video_path:
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("🔬 Modules", "7",
-              help="YOLO Object, MediaPipe Pose, Action SVM+RF, FER Emotion, Proximity, Risk Scorer, Alert")
+              help="YOLO Object, MediaPipe Pose, Action (Random Forest), FER Emotion, Proximity, Risk Scorer, Alert")
     c2.metric("🎯 Classes", "3",
               help="Normal / Aggressive / Suspicious")
-    c3.metric("📊 Full Eval Accuracy", "72.4%",
-              help="468-video full dataset evaluation (156 per class)")
-    c4.metric("⚡ AUC-ROC", "0.857",
-              help="Macro OvR AUC-ROC across 3 classes (normal / aggressive / suspicious)")
+    _m = pd.read_csv(ROOT / "data" / "action_test_metrics.csv").set_index("class")
+    _acc, _n = float(_m.loc["accuracy", "f1"]), int(_m.loc["accuracy", "support"])
+    c3.metric("📊 Test Accuracy", f"{_acc:.1%}",
+              help=f"{_n} unseen test videos (video-level split, never used in training)")
+    c4.metric("⚡ Macro F1", f"{float(_m.loc['macro avg', 'f1']):.2f}",
+              help="Macro F1 across normal / aggressive / suspicious on the unseen test videos")
     st.divider()
 
     tab1, tab2, tab3 = st.tabs(["📋 System Overview", "📈 Evaluation Results", "🏗️ Architecture"])
@@ -130,7 +132,7 @@ if not video_path:
             |--------|--------|--------|
             | 🔫 YOLO Object | Weapon / dangerous object | 30% |
             | 🤜 MediaPipe Pose | Aggressive body pose | 15% |
-            | 🏃 Action SVM+RF | Fight / suspicious motion | 35% |
+            | 🏃 Action (Random Forest) | Fight / suspicious motion | 35% |
             | 😰 FER Emotion | Fear / anger expression | 10% |
             | 👥 Proximity | Dangerous personal space | 10% |
             """)
@@ -150,49 +152,19 @@ if not video_path:
             """)
 
     with tab2:
-        eval_csv = ROOT / "data" / "eval_final_v2.csv"
-        if not eval_csv.exists():
-            eval_csv = ROOT / "data" / "eval_3class_final.csv"
-
+        st.caption(f"Action classifier evaluated on {_n} unseen test videos "
+                   "(70/30 split by video; the test videos were never used in training).")
         col_m1, col_m2, col_m3, col_m4 = st.columns(4)
-        col_m1.metric("Overall Accuracy", "72.4%",
-                      help="339/468 correct — 468-video full dataset (156 per class)")
-        col_m2.metric("Aggressive Recall", "79.5%",
-                      help="F1=0.705 | Precision=63.3% | 156 aggressive videos")
-        col_m3.metric("Suspicious Recall", "92.9%",
-                      help="F1=0.901 | Precision=87.3% | UCF-Crime (Burglary, Shoplifting, Stealing)")
-        col_m4.metric("AUC-ROC (macro)", "0.857",
-                      help="Macro OvR across 3 classes — Normal F1=0.534 | FAR=55.1%")
-
-        g1, g2, g3 = st.columns(3)
-        for img_name, col, caption in [
-            ("confusion_matrix_guardeye.png", g1, "Confusion Matrix"),
-            ("metrics_per_class.png",         g2, "Per-Class Metrics"),
-            ("roc_curves_guardeye.png",        g3, "ROC Curves"),
-        ]:
-            img_path = ROOT / "data" / img_name
-            if img_path.exists():
-                col.image(str(img_path), caption=caption, use_container_width=True)
-
-        if eval_csv.exists():
-            df_eval = pd.read_csv(eval_csv)
-            if len(df_eval) > 0:
-                with st.expander("📄 Detailed Evaluation Results"):
-                    if "correct" in df_eval.columns and "true_label" in df_eval.columns:
-                        acc = (df_eval["correct"] == True).mean()
-                        col_ea, col_eb, col_ec = st.columns(3)
-                        col_ea.metric("Overall Accuracy", f"{acc:.1%}")
-                        a_rows = df_eval[df_eval["true_label"] == "aggressive"]
-                        s_rows = df_eval[df_eval["true_label"] == "suspicious"]
-                        if len(a_rows):
-                            col_eb.metric("Aggressive Recall",
-                                          f"{(a_rows['predicted_label']=='aggressive').mean():.0%}")
-                        if len(s_rows):
-                            col_ec.metric("Suspicious Recall",
-                                          f"{(s_rows['predicted_label']=='suspicious').mean():.0%}")
-                    st.dataframe(df_eval, use_container_width=True)
-            else:
-                st.info("⏳ Evaluation running... Results will appear here when complete.")
+        col_m1.metric("Overall Accuracy", f"{_acc:.1%}")
+        for col, cls in [(col_m2, "normal"), (col_m3, "aggressive"), (col_m4, "suspicious")]:
+            r = _m.loc[cls]
+            col.metric(f"{cls.title()} Recall", f"{float(r['recall']):.1%}",
+                       help=f"Precision {float(r['precision']):.1%} | F1 {float(r['f1']):.2f} | {int(r['support'])} videos")
+        cm_path = ROOT / "data" / "confusion_matrix_action_test.png"
+        if cm_path.exists():
+            st.image(str(cm_path), caption="Confusion matrix — unseen test videos", width=420)
+        st.info("Limitation: all suspicious videos come from one source (UCF-Crime, 320 px), "
+                "so part of the suspicious score may reflect the camera/source rather than behaviour.")
 
     with tab3:
         st.markdown("""
@@ -204,7 +176,7 @@ if not video_path:
             ├──► MediaPipe Pose ────────► Pose Score    (0-1)  weight: 15%
             ├──► FER / DeepFace ───────► Emotion Score (0-1)  weight: 10%
             ├──► Proximity Tracker ────► Proximity Score(0-1) weight: 10%
-            └──► Action SVM+RF ────────► Action Score  (0-1)  weight: 35%
+            └──► Action (Random Forest) ────────► Action Score  (0-1)  weight: 35%
                     │                        │
                     │   [Context Modifier]    │
                     │   happy+aggressive→0.5x │
@@ -234,7 +206,7 @@ meta = get_video_metadata(video_path)
 fps  = meta["fps"] or 25
 
 analyzer = GuardEyeAnalyzer(enable_sound=False, operating_mode=operating_mode,
-                             environment=environment)
+                             environment=environment, frame_stride=frame_stride)
 cap = cv2.VideoCapture(video_path)
 if not cap.isOpened():
     st.error("Could not open video file.")
@@ -301,7 +273,8 @@ while analyzed < max_frames:
     # Live metrics
     score_ph.metric("Risk Score",  f"{score:.3f}")
     level_ph.metric("Risk Level",  f"{LEVEL_COLOR.get(level,'')} {level}")
-    action_ph.metric("Detection",  ACTION_LABEL.get(action, action))
+    video_action = result["video_label"]
+    action_ph.metric("Detection (video so far)", ACTION_LABEL.get(video_action, video_action))
 
     # Module contributions — updated every frame
     obj_s  = bdown.get("object",    0)
@@ -325,7 +298,7 @@ while analyzed < max_frames:
 🧍 Pose (MediaPipe) &nbsp;&nbsp;`{pose_s:.3f}`
 {_bar(pose_s)}
 
-🏃 Action (SVM+RF) &nbsp;&nbsp;`{act_s:.3f}`
+🏃 Action (RF) &nbsp;&nbsp;`{act_s:.3f}`
 {_bar(act_s)}
 
 😰 Emotion (FER) &nbsp;&nbsp;`{emo_s:.3f}`

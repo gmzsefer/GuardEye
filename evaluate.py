@@ -48,19 +48,7 @@ def _reset_analyzer(analyzer):
     Analyzer state'ini sıfırla (modelleri yeniden yüklemeden).
     Video başında çağrılır — buffer'lar ve tracker temizlenir.
     """
-    from collections import deque
-    ar = analyzer.action
-    ar.frame_buffer.clear()
-    ar.pose_buffer.clear()
-    ar._prev_gray = None
-    ar._mag_history.clear()
-    ar._chaos_history.clear()
-    ar._last_label = "normal"
-    ar._last_conf  = 0.0
-    ar._frames_since_update = 0
-    ar._action_history.clear()
-    if hasattr(ar, '_prev_gray_fb'):
-        ar._prev_gray_fb = None
+    analyzer.action.reset()
     analyzer.tracker.tracks.clear() if hasattr(analyzer.tracker, 'tracks') else None
     try: analyzer.tracker.reset()
     except Exception: pass
@@ -77,6 +65,7 @@ def evaluate_video(video_path, frame_stride, max_frames, operating_mode,
         analyzer = GuardEyeAnalyzer(enable_sound=False, operating_mode=operating_mode)
     else:
         _reset_analyzer(analyzer)
+    analyzer.action.stride = frame_stride
 
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():

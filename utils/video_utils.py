@@ -13,10 +13,10 @@ from modules.visual_explanation import VisualExplainer
 
 class GuardEyeAnalyzer:
     def __init__(self, enable_sound=False, operating_mode="balanced",
-                 environment="general"):
+                 environment="general", frame_stride=3):
         self.detector  = ObjectDetector()
         self.pose      = PoseEstimator()
-        self.action    = ActionRecognizer()
+        self.action    = ActionRecognizer(stride=frame_stride)
         self.fer       = FERAnalyzer()
         self.tracker   = PersonTracker()
         self.scorer    = RiskScorer(operating_mode=operating_mode,
@@ -27,6 +27,7 @@ class GuardEyeAnalyzer:
         self.visual_explainer.attach_model(self.detector.model)
 
     def process_frame(self, frame):
+        raw = frame.copy()   # action/pose features use the frame before any drawing
         # ── Nesne tespiti ───────────────────────────────────────────────────
         detections = self.detector.detect(frame)
         frame = self.detector.draw_detections(frame, detections)
@@ -37,13 +38,13 @@ class GuardEyeAnalyzer:
                                    det["confidence"] * det["risk_weight"])
 
         # ── Poz tahmini ─────────────────────────────────────────────────────
-        keypoints = self.pose.estimate(frame)
+        keypoints = self.pose.estimate(raw)
         _, pose_score = self.pose.is_aggressive_pose(keypoints)
         if keypoints:
             frame = self.pose.draw_pose(frame, keypoints)
 
         # ── Aksiyon tanıma (SVM) ────────────────────────────────────────────
-        self.action.add_frame(frame, keypoints)
+        self.action.add_frame(raw, keypoints)
         action_label, action_score = self.action.classify_action()
 
         # action_score = 1 - P(normal): SVM'in "tehlikeli olabilir" sinyali.
@@ -140,6 +141,7 @@ class GuardEyeAnalyzer:
             "frame":           frame,
             "detections":      detections,
             "action_label":    action_label,
+            "video_label":     self.action.video_label()[0],
             "score_result":    score_result,
             "explanations":    explanations,
             "alert_triggered": alert_triggered,

@@ -1,0 +1,6 @@
+class,precision,recall,f1,support
+normal,0.861,0.66,0.747,47
+aggressive,0.75,0.83,0.788,47
+suspicious,0.887,1.0,0.94,47
+macro avg,0.833,0.83,0.825,141
+accuracy,,,0.83,141

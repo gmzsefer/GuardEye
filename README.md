@@ -4,14 +4,38 @@ GuardEye is a behavior-based video threat analysis prototype. It processes recor
 
 > Graduation project, B.Sc. Computer Engineering, Haliç University (2026).
 
-![Confusion matrix (4-class)](data/confusion_matrix_4class.png)
+![Confusion matrix on unseen test videos](data/confusion_matrix_action_test.png)
 
 ## Highlights
 
-- Combines object detection (YOLOv8, fine-tuned weapon model), pose estimation (MediaPipe) and action recognition into one per-person risk score.
+- Combines object detection (YOLOv8, fine-tuned weapon model), pose estimation (MediaPipe) and action recognition into one interpretable risk score.
 - Privacy by design: faces are detected and blurred, and all processing runs locally.
-- Action classifier results on a balanced 3-class test set (468 clips): weighted F1 = 0.71 (normal / aggressive / suspicious).
-- On 100 real surveillance videos (50 fight / 50 non-fight): best F1 = 0.71 with recall 0.88 (threshold 0.09).
+- Action classifier (normal / aggressive / suspicious): **83.0% accuracy, macro-F1 0.82 on 141 unseen test videos** (video-level split, see below).
+
+## Action classifier: training and evaluation (v2)
+
+The first version of the action classifier was trained on all 468 videos (so its reported numbers were measured on videos it had already seen), was trained on consecutive frames but run on every 3rd frame in the dashboard, and read motion from frames that already had boxes and skeletons drawn on them. Version 2 fixes all three:
+
+- **Video-level split:** 327 training / 141 test videos (70/30, stratified, seed 42). The list is in `data/action_split.csv`; test videos are never used for training or model selection.
+- **Same features in training and in the app:** `modules/action_features.py` (optical flow + MediaPipe pose, windows of 10 frames sampled every 3rd frame) is used by both `scripts/extract_action_features.py` and the dashboard. Motion features are rescaled when another frame step is chosen.
+- **Video-level decision:** the label of a video is the class with the highest mean window probability, instead of "one aggressive window marks the whole video".
+- **Model choice by grouped cross-validation** on training videos (Random Forest 0.76, SVM+RF 0.73, SVM 0.69 video macro-F1).
+
+| Unseen test videos (n=141) | Old model | **New model** |
+|---|---:|---:|
+| Accuracy | 70.9% | **83.0%** |
+| Normal (47) | 22 correct | **31 correct** |
+| Aggressive (47) | 37 correct | **39 correct** |
+| Suspicious (47) | 41 correct | **47 correct** |
+
+The old model is favoured in this comparison, because it had seen these test videos during training. Reproduce with:
+
+```bash
+python scripts/extract_action_features.py   # needs data/videos/3class/{normal,aggressive,suspicious}
+python scripts/train_action_model.py
+```
+
+**Limitation:** all suspicious videos come from one source (UCF-Crime, 320 px, ~30 s), so part of the perfect suspicious score may come from the camera/source rather than the behaviour. Normal videos are still the hardest class (13 of 47 predicted as aggressive).
 
 ## Setup
 
